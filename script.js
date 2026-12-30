@@ -48,6 +48,7 @@ async function fetchWeather() {
   try {
     // 1. Geocoding
     const geoRes  = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+    if (!geoRes.ok) throw new Error('The weather service is busy. Please try again later.');
     const geoData = await geoRes.json();
     if (!geoData.results || geoData.results.length === 0) throw new Error('City not found');
 
@@ -61,14 +62,15 @@ async function fetchWeather() {
       `&wind_speed_unit=kmh&timezone=auto&forecast_days=5`;
 
     const wRes  = await fetch(wUrl);
+    if (!wRes.ok) throw new Error('The weather service is busy. Please try again later.');
     const w     = await wRes.json();
     const c     = w.current;
     const d     = w.daily;
     const hour  = new Date(c.time).getHours();
 
     // 3. Populate UI
-    document.getElementById('city-display').textContent = `${name}, ${country}`;
-    document.getElementById('date-display').textContent = new Date().toLocaleDateString('en-US', {
+    document.getElementById('city-display').textContent = country ? `${name}, ${country}` : name;
+    document.getElementById('date-display').textContent = new Date(c.time).toLocaleDateString('en-US', {
       weekday: 'long', month: 'long', day: 'numeric'
     });
     document.getElementById('w-icon').textContent        = WEATHER_ICONS[c.weather_code] || '🌡';
@@ -83,7 +85,7 @@ async function fetchWeather() {
     // 4. Forecast
     let forecastHtml = '';
     for (let i = 0; i < 5; i++) {
-      const dayName = i === 0 ? 'Today' : DAYS[new Date(d.time[i]).getDay()];
+      const dayName = i === 0 ? 'Today' : DAYS[new Date(d.time[i] + 'T00:00').getDay()];
       forecastHtml += `
         <div class="day-card">
           <div class="day-name">${dayName}</div>
@@ -101,7 +103,8 @@ async function fetchWeather() {
   } catch (err) {
     hide('loading');
     const errEl = document.getElementById('error-msg');
-    errEl.textContent = '⚠ ' + (err.message || 'Could not fetch weather. Try another city.');
+    // fetch() throws a TypeError when there is no connection
+    errEl.textContent = '⚠ ' + (err instanceof TypeError ? 'Could not load the weather. Check your connection and try again.' : err.message);
     show('error-msg');
   }
 }
